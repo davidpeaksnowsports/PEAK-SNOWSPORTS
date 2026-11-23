@@ -33,6 +33,7 @@ const COLUMNS = [
   ['height_cm', 'Height (cm)'],
   ['weight_kg', 'Weight (kg)'],
   ['ski_boot_size', 'Boot size'],
+  ['jacket_size', 'Jacket size'],
   ['arrival_notes', 'Travel'],
 ] as const;
 
@@ -61,7 +62,7 @@ export const GET: APIRoute = async ({ locals, cookies, request }) => {
     db
       .from('gap_members')
       .select(
-        'id, date_of_birth, phone, emergency_name, emergency_relation, emergency_phone, medical, dietary, insurance_provider, insurance_policy, height_cm, weight_kg, ski_boot_size, arrival_notes',
+        'id, date_of_birth, phone, emergency_name, emergency_relation, emergency_phone, medical, dietary, insurance_provider, insurance_policy, height_cm, weight_kg, ski_boot_size, jacket_size, arrival_notes',
       ),
   ]);
 

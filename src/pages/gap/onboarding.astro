@@ -36,6 +36,15 @@ const number = (form: FormData, key: string, min: number, max: number) => {
   return Number.isFinite(n) && n >= min && n <= max ? Math.round(n) : null;
 };
 
+/** Same sizes as the staff onboarding form, so one jacket order covers both. */
+const JACKET_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
+
+/** A listed size, or null. Anything else is rejected by the check constraint. */
+const jacketSize = (form: FormData) => {
+  const v = text(form, 'jacket_size', 4);
+  return v && JACKET_SIZES.includes(v) ? v : null;
+};
+
 let flash: { tone: 'good' | 'warn'; message: string } | null = null;
 
 if (Astro.request.method === 'POST') {
@@ -69,6 +78,7 @@ if (Astro.request.method === 'POST') {
         height_cm: number(form, 'height_cm', 100, 250),
         weight_kg: number(form, 'weight_kg', 30, 250),
         ski_boot_size: text(form, 'ski_boot_size', 20),
+        jacket_size: jacketSize(form),
         arrival_notes: text(form, 'arrival_notes', 2000),
       })
       .eq('id', user.id);
@@ -104,7 +114,7 @@ if (Astro.request.method === 'POST') {
 const { data: me } = await db
   .from('gap_members')
   .select(
-    'name, date_of_birth, phone, emergency_name, emergency_phone, emergency_relation, dietary, medical, insurance_provider, insurance_policy, height_cm, weight_kg, ski_boot_size, arrival_notes, onboarding_submitted_at',
+    'name, date_of_birth, phone, emergency_name, emergency_phone, emergency_relation, dietary, medical, insurance_provider, insurance_policy, height_cm, weight_kg, ski_boot_size, jacket_size, arrival_notes, onboarding_submitted_at',
   )
   .eq('id', user.id)
   .maybeSingle();
@@ -262,11 +272,11 @@ const field =
     <section class="border-t border-ink/10 pt-10">
       <h2 class="font-display text-2xl font-bold">Equipment</h2>
       <p class="mt-2 text-ink-70">
-        Height and weight set your bindings. Boot size is for anything we order
-        on your behalf.
+        Height and weight set your bindings. Boot and jacket sizes are for
+        anything we order on your behalf, including your team jacket.
       </p>
 
-      <div class="mt-5 grid gap-5 sm:grid-cols-3">
+      <div class="mt-5 grid gap-5 sm:grid-cols-2">
         <label class="block">
           <span class="meta text-ink-45">Height (cm)</span>
           <input type="number" name="height_cm" min="100" max="250" value={me?.height_cm ?? ''} class={field} />
@@ -286,6 +296,16 @@ const field =
             placeholder="UK 9 or 27.5"
             class={field}
           />
+        </label>
+
+        <label class="block">
+          <span class="meta text-ink-45">Jacket size</span>
+          <select name="jacket_size" class={field}>
+            <option value="">Choose a size</option>
+            {JACKET_SIZES.map((size) => (
+              <option value={size} selected={me?.jacket_size === size}>{size}</option>
+            ))}
+          </select>
         </label>
       </div>
     </section>
