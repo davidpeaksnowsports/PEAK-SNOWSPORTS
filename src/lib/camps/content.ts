@@ -39,6 +39,8 @@ export interface CampDoc {
   slug: string;
   section: CampSection;
   category?: string;
+  /** Ski system pages only: which part of the system the page belongs to. */
+  systemGroup?: string;
   location?: string;
   level?: DocLevel;
   weeksOut?: number;
@@ -69,6 +71,7 @@ const DOC_FIELDS = `
   "slug": slug.current,
   section,
   category,
+  systemGroup,
   location,
   level,
   weeksOut,
@@ -244,6 +247,19 @@ export const KNOWLEDGE_GROUPS: { key: string; label: string }[] = [
   { key: 'on-camp', label: 'On the camp' },
   { key: 'kit', label: 'Kit and equipment' },
   { key: 'mountain', label: 'Mountain sense' },
+];
+
+/**
+ * The ski system's groups, in coaching order: inputs first (body management,
+ * then steering), then the outcomes they produce, then the turns that use
+ * them. Eight building blocks: 3 + 3 + 2.
+ */
+export const SYSTEM_GROUPS: { key: string; label: string; blurb: string }[] = [
+  { key: 'start', label: 'Start here', blurb: 'How the system fits together, and how we use it through the week.' },
+  { key: 'body', label: 'Body management', blurb: 'How you stand, stay balanced and move.' },
+  { key: 'steering', label: 'Steering elements', blurb: 'The three ways you make a ski turn.' },
+  { key: 'outcomes', label: 'Speed and line', blurb: 'What your skis do. What anyone watching sees.' },
+  { key: 'turns', label: 'Putting it into turns', blurb: 'The blocks together, turn by turn: Build, Work, Release.' },
 ];
 
 export const VIDEO_CATEGORIES: { key: string; label: string }[] = [

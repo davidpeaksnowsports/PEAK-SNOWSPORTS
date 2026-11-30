@@ -16,6 +16,7 @@ import { safeSiteImage } from '../../../lib/hq/inline';
 import {
   LEVEL_LABEL,
   SECTION_META,
+  SYSTEM_GROUPS,
   getCampDoc,
   listCampDocs,
   videosForDoc,
@@ -64,6 +65,11 @@ const prev = index > 0 ? siblings[index - 1] : null;
 const next = index >= 0 && index < siblings.length - 1 ? siblings[index + 1] : null;
 
 const hero = safeSiteImage(doc?.heroImage);
+const groupLabel = SYSTEM_GROUPS.find((g) => g.key === doc?.systemGroup)?.label;
+const kicker =
+  index >= 0
+    ? [`Step ${String(index + 1).padStart(2, '0')} of ${siblings.length}`, groupLabel ?? meta.label].join(' · ')
+    : meta.label;
 const dateFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 ---
 
@@ -84,7 +90,7 @@ const dateFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long'
         {hero && <img src={hero} alt="" class="mb-10 aspect-[21/9] w-full bg-paper-2 object-cover" />}
         <header class="border-b border-ink/10 pb-8">
           <p class="meta text-ink-45">
-            {index >= 0 ? `${meta.label} · ${String(index + 1).padStart(2, '0')} of ${siblings.length}` : meta.label}
+            {kicker}
             {doc.weeksOut ? ` · ${doc.weeksOut} weeks out` : ''}
           </p>
           <h1 class="mt-4 font-display text-4xl font-bold leading-[0.95] tracking-tight md:text-6xl">{doc.title}</h1>
@@ -132,7 +138,7 @@ const dateFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long'
       )}
 
       {(prev || next) && (
-        <nav aria-label="Building blocks" class="mt-16 grid gap-6 border-t border-ink pt-6 sm:grid-cols-2">
+        <nav aria-label="Ski system steps" class="mt-16 grid gap-6 border-t border-ink pt-6 sm:grid-cols-2">
           <div>
             {prev && (
               <a href={`/camps/ski-system/${prev.slug}`} class="group block no-underline hover:no-underline">

@@ -77,6 +77,23 @@ export const campDoc = defineType({
       hidden: ({ parent }) => parent?.section !== 'knowledge',
     }),
     defineField({
+      name: 'systemGroup',
+      title: 'Ski system group',
+      type: 'string',
+      description:
+        'Where this sits in the ski system. The eight building blocks are two outcomes, three steering elements and three body management elements.',
+      options: {
+        list: [
+          { title: 'Start here', value: 'start' },
+          { title: 'Body management', value: 'body' },
+          { title: 'Steering elements', value: 'steering' },
+          { title: 'Speed and line (outcomes)', value: 'outcomes' },
+          { title: 'Putting it into turns', value: 'turns' },
+        ],
+      },
+      hidden: ({ parent }) => parent?.section !== 'ski-system',
+    }),
+    defineField({
       name: 'location',
       title: 'Venue',
       type: 'string',

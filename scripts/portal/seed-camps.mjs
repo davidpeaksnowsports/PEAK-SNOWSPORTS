@@ -20,6 +20,7 @@
  * "outline" is not published.
  *
  *   knowledge   category: before | on-camp | kit | mountain
+ *   ski-system  group: start | body | steering | outcomes | turns
  *   venues      location: morzine-avoriaz | val-disere | verbier   (required)
  *   fitness     weeks_out: 8, and sessions: [{ key, title, focus, duration, detail }]
  *
@@ -35,6 +36,8 @@
  * --draft writes Sanity drafts only, invisible to campers. Review them in the
  * Studio at /admin/portal and publish there, or re-run without --draft.
  * --out=file.json writes what would be published, for a local preview.
+ * --sections=ski-system,videos publishes only those sections ("videos" is
+ * the library), leaving every other page exactly as it is in Sanity.
  *
  * Bodies use the same markdown and directives as Peak HQ (see markdown.mjs).
  */
@@ -53,11 +56,14 @@ const DRY_RUN = args.includes('--dry-run');
 const DUMP = args.includes('--dump');
 const DRAFT = args.includes('--draft');
 const OUT = (args.find((a) => a.startsWith('--out=')) ?? '').slice(6);
+const ONLY = (args.find((a) => a.startsWith('--sections=')) ?? '').slice(11).split(',').filter(Boolean);
+const wanted = (section) => !ONLY.length || ONLY.includes(section);
 const ROOT = process.env.CAMPS_CONTENT_DIR || 'portal-content/camps';
 
 const SECTIONS = ['knowledge', 'ski-system', 'fitness', 'venues'];
 const LEVELS = ['all', 'intermediate', 'advanced'];
 const CATEGORIES = ['before', 'on-camp', 'kit', 'mountain'];
+const GROUPS = ['start', 'body', 'steering', 'outcomes', 'turns'];
 const LOCATIONS = ['morzine-avoriaz', 'val-disere', 'verbier'];
 const VIDEO_CATEGORIES = ['ski-system', 'drills', 'terrain', 'analysis', 'fitness', 'kit'];
 
@@ -172,6 +178,12 @@ function preparePage(page) {
   if (page.section === 'knowledge' && d.category && !CATEGORIES.includes(d.category)) {
     problems.push(`${page.file}: category must be one of ${CATEGORIES.join(', ')}`);
   }
+  if (page.section === 'ski-system' && d.group && !GROUPS.includes(d.group)) {
+    problems.push(`${page.file}: group must be one of ${GROUPS.join(', ')}`);
+  }
+  if (page.section !== 'ski-system' && d.group) {
+    problems.push(`${page.file}: group belongs in ski-system/`);
+  }
   if (page.section === 'venues' && !LOCATIONS.includes(d.location)) {
     problems.push(`${page.file}: venues need a location, one of ${LOCATIONS.join(', ')}`);
   }
@@ -196,6 +208,7 @@ function preparePage(page) {
     section: page.section,
     level,
     ...(page.section === 'knowledge' && d.category ? { category: d.category } : {}),
+    ...(page.section === 'ski-system' && d.group ? { systemGroup: d.group } : {}),
     ...(page.section === 'venues' ? { location: d.location } : {}),
     ...(d.weeks_out != null ? { weeksOut: Number(d.weeks_out) } : {}),
     ...(fit ? { sessions: fit } : {}),
@@ -311,6 +324,7 @@ async function write(doc) {
 
 let count = 0;
 for (const { p, out } of preparedPages) {
+  if (!wanted(p.section)) continue;
   if (!p.publish) {
     console.log(`  · ${p.slug.padEnd(32)} held back (${p.data.status})`);
     if (client && !DRAFT) await client.delete(out._id).catch(() => {});
@@ -322,7 +336,7 @@ for (const { p, out } of preparedPages) {
   const extra = out.sessions ? `, ${out.sessions.length} sessions` : '';
   console.log(`  ✓ ${p.slug.padEnd(32)} ${p.section.padEnd(11)} ${String(out.body.length).padStart(3)} blocks${extra}`);
 }
-for (const v of preparedVideos) {
+for (const v of wanted('videos') ? preparedVideos : []) {
   if (DUMP) console.log(JSON.stringify(v, null, 2));
   await write(v);
   count += 1;
