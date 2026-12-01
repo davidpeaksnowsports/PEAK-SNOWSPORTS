@@ -199,7 +199,7 @@ cards, then the whole team with headshots. Roles and their hand-offs live in
 and Basecamp deliberations are deliberately left out. The teaching team is
 the website's instructor list (`src/content/instructors`), so it updates with
 the site. Office roles that are not on the website are listed in
-`PeopleOverview.astro`.
+`PeopleOverview.astro`, with headshots in `public/images/team/`.
 
 Job descriptions are documents in the People section. The instructor,
 Operations Lead and Marketing and Brand Lead ones are authored in
