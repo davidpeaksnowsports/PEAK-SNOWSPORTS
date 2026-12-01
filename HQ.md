@@ -175,6 +175,15 @@ matter `id`) and are no longer in `manifest.json`, so re-running
 new block types before the code that renders them is deployed; a normal run
 publishes and removes the drafts. `--only=slug,slug` limits a run.
 
+### Downloads
+
+Files staff take away and fill in, like the booking specialists' invoice
+template, live in the private `portal-files` bucket under `hq/`. Active staff
+can read that folder (migration 0018). Pages link to `/hq/file/<slug>`, which
+signs a two-minute URL. To add one, upload it with
+`scripts/portal/upload-file.mjs <file> hq/<name>` and add a line to
+`src/lib/hq/files.ts`.
+
 ### Accident reports in HQ
 
 Staff file and read accident reports at `/hq/accidents`, the same reports
