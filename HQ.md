@@ -119,7 +119,8 @@ both together.
 
 The **Booking team** section (`/hq/booking-team`) is the day-one guide for
 booking specialists: welcome and first week, how Peak works, logins, the life
-of a booking, the SkiOperator walkthrough, and the rate card. They are written
+of a booking, the SkiOperator walkthrough, the rate card, and how to
+invoice Peak each month (booking specialists are contractors). They are written
 as markdown by David, kept in `portal-content/hq/booking-team/` (gitignored:
 they hold team phone numbers and prices), and published with:
 
