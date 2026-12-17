@@ -1,0 +1,10 @@
+---
+/**
+ * There is no separate sign-up for the camp portal any more: the sign-in page
+ * emails a link to anyone, and that creates the account (migration 0017).
+ * Kept so any link to /camps/join still lands somewhere useful.
+ */
+export const prerender = false;
+
+return Astro.redirect('/camps/login', 301);
+---
