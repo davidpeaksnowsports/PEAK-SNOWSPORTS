@@ -1,0 +1,264 @@
+---
+/**
+ * Gift vouchers in Peak HQ: look one up, use it on a booking, resend it.
+ *
+ * SkiOperator has no gift card product, so this page is where a voucher is
+ * spent. Staff record the amount against the SkiOperator booking reference
+ * here, then add the same amount to that booking in SkiOperator as an
+ * offline payment. Partial use is fine: the balance stays on the code.
+ *
+ * Every active staff member can look up, redeem and resend. Only managers
+ * can cancel a voucher (after a refund in Stripe, say). The database enforces
+ * both: reads go through row-level security, and redeeming and cancelling
+ * through functions that check the role and the balance under a row lock
+ * (migration 0020). This page never uses the service-role key.
+ */
+export const prerender = false;
+
+import HqLayout from '../../layouts/HqLayout.astro';
+import { createHqClient, isManager, type HqUser } from '../../lib/hq/supabase';
+import { CODE_PATTERN, euros, normaliseCode } from '../../lib/gift-vouchers/config';
+import { sendVoucherEmails } from '../../lib/gift-vouchers/emails';
+import type { GiftVoucher } from '../../lib/gift-vouchers/store';
+import { publicUrl } from '../../lib/public-origin';
+
+const user = Astro.locals.hqUser as HqUser;
+const manager = isManager(user);
+const supabase = createHqClient(Astro.cookies, Astro.request);
+
+const back = (code: string, params: Record<string, string>) => {
+  const q = new URLSearchParams({ code, ...params });
+  return Astro.redirect(`/hq/vouchers?${q.toString()}`, 303);
+};
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const intent = String(form.get('intent') ?? '');
+  const code = normaliseCode(String(form.get('code') ?? ''));
+  if (!CODE_PATTERN.test(code)) return Astro.redirect('/hq/vouchers', 303);
+
+  if (intent === 'redeem') {
+    const euro = Number(String(form.get('amount') ?? '').replace(',', '.'));
+    const cents = Math.round(euro * 100);
+    const { data, error } = await supabase.rpc('redeem_gift_voucher', {
+      p_code: code,
+      p_amount_cents: Number.isFinite(cents) ? cents : 0,
+      p_booking_ref: String(form.get('booking_ref') ?? '').trim().slice(0, 200),
+      p_note: String(form.get('note') ?? '').trim().slice(0, 500),
+    });
+    if (error) return back(code, { err: error.message });
+    return back(code, { ok: `Recorded ${euros(cents)}. Balance now ${euros(Number(data))}. Now add ${euros(cents)} to the booking in SkiOperator as an offline payment.` });
+  }
+
+  if (intent === 'resend') {
+    const { data: v } = await supabase.from('gift_vouchers').select('*').eq('code', code).maybeSingle();
+    if (!v) return back(code, { err: 'No voucher has that code.' });
+    const voucher = v as GiftVoucher;
+    const printUrl = `${publicUrl('/gift-vouchers/print', Astro.request, Astro.url)}?session_id=${voucher.stripe_session_id}`;
+    const { customerError } = await sendVoucherEmails(voucher, printUrl, { notifyOffice: false });
+    if (customerError) return back(code, { err: `The email did not send: ${customerError}` });
+    const to = voucher.deliver_to === 'recipient' && voucher.recipient_email
+      ? `${voucher.recipient_email} and ${voucher.buyer_email}`
+      : voucher.buyer_email;
+    return back(code, { ok: `Voucher email sent again to ${to}.` });
+  }
+
+  if (intent === 'cancel' && manager) {
+    const { error } = await supabase.rpc('cancel_gift_voucher', {
+      p_code: code,
+      p_note: String(form.get('note') ?? '').trim().slice(0, 500),
+    });
+    if (error) return back(code, { err: error.message });
+    return back(code, { ok: 'Voucher cancelled. It can no longer be used.' });
+  }
+
+  return Astro.redirect('/hq/vouchers', 303);
+}
+
+const q = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 120);
+const codeParam = Astro.url.searchParams.get('code');
+const ok = Astro.url.searchParams.get('ok');
+const err = Astro.url.searchParams.get('err');
+
+// A search that is a code goes straight to that voucher.
+const asCode = normaliseCode(codeParam ?? q);
+const lookingUp = CODE_PATTERN.test(asCode);
+
+type Redemption = { id: string; amount_cents: number; booking_ref: string; note: string | null; redeemed_at: string; staff: { name: string } | { name: string }[] | null };
+
+let voucher: GiftVoucher | null = null;
+let redemptions: Redemption[] = [];
+let list: GiftVoucher[] = [];
+
+if (lookingUp) {
+  const { data } = await supabase.from('gift_vouchers').select('*').eq('code', asCode).maybeSingle();
+  voucher = (data as GiftVoucher) ?? null;
+  if (voucher) {
+    const { data: r } = await supabase
+      .from('gift_voucher_redemptions')
+      .select('id, amount_cents, booking_ref, note, redeemed_at, staff:staff_members ( name )')
+      .eq('voucher_id', voucher.id)
+      .order('redeemed_at');
+    redemptions = (r as Redemption[]) ?? [];
+  }
+} else {
+  let query = supabase.from('gift_vouchers').select('*').order('created_at', { ascending: false }).limit(100);
+  if (q) {
+    const like = `%${q.replace(/[%_,()]/g, ' ')}%`;
+    query = query.or(
+      `buyer_email.ilike.${like},recipient_email.ilike.${like},buyer_name.ilike.${like},recipient_name.ilike.${like}`,
+    );
+  }
+  const { data } = await query;
+  list = (data as GiftVoucher[]) ?? [];
+}
+
+const dateFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Paris' });
+const fmt = (d: string) => dateFmt.format(new Date(d));
+const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
+const stateOf = (v: GiftVoucher) =>
+  !v.livemode ? 'Test'
+  : v.status === 'cancelled' ? 'Cancelled'
+  : v.expires_on < today ? 'Expired'
+  : v.balance_cents === 0 ? 'Used up'
+  : v.balance_cents < v.amount_cents ? 'Part used'
+  : 'Unused';
+
+const live = list.filter((v) => v.livemode && v.status === 'active');
+const outstanding = live.filter((v) => v.expires_on >= today).reduce((n, v) => n + v.balance_cents, 0);
+const field = 'mt-2 w-full border-b border-ink/30 bg-transparent py-2 focus:border-accent focus:outline-none';
+const staffName = (s: Redemption['staff']) => (Array.isArray(s) ? s[0]?.name : s?.name) ?? 'Staff';
+---
+
+<HqLayout
+  title="Gift vouchers"
+  kicker="Bookings"
+  heading="Gift vouchers"
+  intro="Look a code up, use it on a booking, or send it again. To use one: record it here, then add the same amount to the booking in SkiOperator as an offline payment."
+>
+  <form method="GET" action="/hq/vouchers" class="mb-10 flex max-w-2xl flex-wrap items-end gap-4">
+    <label class="block flex-1">
+      <span class="meta text-ink-70">Code, name or email</span>
+      <input type="search" name="q" value={q || (codeParam ?? '')} placeholder="PEAK-7K3Q-M9XD" class={field} autocomplete="off" />
+    </label>
+    <button type="submit" class="rounded-sm bg-accent px-6 py-3 font-display text-sm font-semibold text-paper transition hover:bg-ink">Find</button>
+    {(q || codeParam) && <a href="/hq/vouchers" class="meta text-ink-70">Clear</a>}
+  </form>
+
+  {ok && <p class="mb-8 border-l-2 border-accent pl-4 text-base" role="status">{ok}</p>}
+  {err && <p class="mb-8 border-l-2 border-ink pl-4 text-base font-semibold" role="alert">{err}</p>}
+
+  {lookingUp && !voucher && (
+    <p class="text-ink-70">No voucher has the code {asCode}. Check it with the customer, and that it is not a test code.</p>
+  )}
+
+  {voucher && (
+    <article class="grid gap-10 lg:grid-cols-12 lg:gap-6">
+      <div class="lg:col-span-7">
+        <p class="meta text-ink-45">{stateOf(voucher)}{!voucher.livemode && ' · bought with Stripe test keys, cannot be used'}</p>
+        <h2 class="mt-2 font-mono text-3xl font-bold tracking-[0.12em]">{voucher.code}</h2>
+        <dl class="mt-6 grid gap-x-6 gap-y-5 border-y border-ink/10 py-6 sm:grid-cols-3">
+          <div><dt class="meta text-ink-70">Balance</dt><dd class="mt-1 font-display text-3xl font-bold">{euros(voucher.balance_cents)}</dd></div>
+          <div><dt class="meta text-ink-70">Value</dt><dd class="mt-1 font-display text-xl font-bold">{euros(voucher.amount_cents)}</dd></div>
+          <div><dt class="meta text-ink-70">Valid until</dt><dd class="mt-1 font-display text-xl font-bold">{fmt(voucher.expires_on)}</dd></div>
+          <div><dt class="meta text-ink-70">For</dt><dd class="mt-1">{voucher.recipient_name}{voucher.recipient_email && <span class="block text-sm text-ink-70">{voucher.recipient_email}</span>}</dd></div>
+          <div><dt class="meta text-ink-70">Bought by</dt><dd class="mt-1">{voucher.buyer_name}<span class="block text-sm text-ink-70">{voucher.buyer_email}</span></dd></div>
+          <div><dt class="meta text-ink-70">Bought</dt><dd class="mt-1">{fmt(voucher.created_at)}</dd></div>
+        </dl>
+        {voucher.message && <p class="mt-6 border-l-2 border-ink/20 pl-4 text-ink-70">“{voucher.message}”</p>}
+        {voucher.email_error && <p class="mt-6 border-l-2 border-accent pl-4">The voucher email failed when it was bought ({voucher.email_error}). Send it again below.</p>}
+        {voucher.notes && <p class="mt-6 whitespace-pre-line text-sm text-ink-70">{voucher.notes}</p>}
+
+        <h3 class="mt-10 font-display text-xl font-bold">Used on</h3>
+        {redemptions.length === 0 ? (
+          <p class="mt-2 text-ink-70">Not used yet.</p>
+        ) : (
+          <ul class="mt-3 border-t border-ink">
+            {redemptions.map((r) => (
+              <li class="grid gap-2 border-b border-ink/10 py-3 text-sm sm:grid-cols-12">
+                <span class="font-display font-bold sm:col-span-2">{euros(r.amount_cents)}</span>
+                <span class="sm:col-span-4">Booking {r.booking_ref}{r.note && <span class="block text-ink-70">{r.note}</span>}</span>
+                <span class="meta text-ink-45 sm:col-span-6 sm:text-right">{fmt(r.redeemed_at)} · {staffName(r.staff)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p class="mt-4 text-sm text-ink-70">Stripe payment: <span class="font-mono">{voucher.stripe_payment_intent ?? voucher.stripe_session_id}</span></p>
+      </div>
+
+      <div class="space-y-10 lg:col-span-5">
+        {stateOf(voucher) === 'Unused' || stateOf(voucher) === 'Part used' ? (
+          <form method="POST" class="border border-ink p-6">
+            <input type="hidden" name="intent" value="redeem" />
+            <input type="hidden" name="code" value={voucher.code} />
+            <h3 class="font-display text-xl font-bold">Use on a booking</h3>
+            <label class="mt-4 block">
+              <span class="meta text-ink-70">Amount in euros *</span>
+              <input type="number" name="amount" required min="0.01" step="0.01" max={(voucher.balance_cents / 100).toFixed(2)} value={(voucher.balance_cents / 100).toFixed(2)} class={field} />
+            </label>
+            <label class="mt-4 block">
+              <span class="meta text-ink-70">SkiOperator booking reference *</span>
+              <input type="text" name="booking_ref" required maxlength="200" class={field} />
+            </label>
+            <label class="mt-4 block">
+              <span class="meta text-ink-70">Note</span>
+              <input type="text" name="note" maxlength="500" placeholder="Private lesson, 4 Feb, Morzine" class={field} />
+            </label>
+            <button type="submit" class="mt-6 rounded-sm bg-accent px-6 py-3 font-display text-sm font-semibold text-paper transition hover:bg-ink">Record it</button>
+            <p class="mt-3 text-sm text-ink-70">Then add the same amount to the booking in SkiOperator as an offline payment.</p>
+          </form>
+        ) : (
+          <p class="border border-ink/20 p-6 text-ink-70">This voucher cannot be used: it is {stateOf(voucher).toLowerCase()}.</p>
+        )}
+
+        <form method="POST">
+          <input type="hidden" name="intent" value="resend" />
+          <input type="hidden" name="code" value={voucher.code} />
+          <h3 class="font-display text-xl font-bold">Lost the email?</h3>
+          <p class="mt-2 text-sm text-ink-70">
+            Sends the voucher again to {voucher.deliver_to === 'recipient' && voucher.recipient_email ? `${voucher.recipient_email}, with a copy to ${voucher.buyer_email}` : voucher.buyer_email}.
+          </p>
+          <button type="submit" class="mt-4 rounded-sm border border-ink/30 px-6 py-3 font-display text-sm font-semibold transition hover:border-ink">Send it again</button>
+        </form>
+
+        {manager && voucher.status === 'active' && (
+          <form method="POST" onsubmit="return confirm('Cancel this voucher? It can no longer be used.')">
+            <input type="hidden" name="intent" value="cancel" />
+            <input type="hidden" name="code" value={voucher.code} />
+            <h3 class="font-display text-xl font-bold">Cancel</h3>
+            <p class="mt-2 text-sm text-ink-70">Managers only. Use after refunding it in Stripe. It cannot be undone here.</p>
+            <label class="mt-2 block">
+              <span class="meta text-ink-70">Reason</span>
+              <input type="text" name="note" maxlength="500" placeholder="Refunded in Stripe, 3 Jan" class={field} />
+            </label>
+            <button type="submit" class="mt-4 rounded-sm border border-ink/30 px-6 py-3 font-display text-sm font-semibold transition hover:border-ink">Cancel voucher</button>
+          </form>
+        )}
+      </div>
+    </article>
+  )}
+
+  {!lookingUp && (
+    <section>
+      <p class="meta mb-4 text-ink-70">
+        {q ? `${list.length} matching` : `Latest ${list.length}`} · {euros(outstanding)} unspent on live vouchers shown
+      </p>
+      {list.length === 0 ? (
+        <p class="text-ink-70">{q ? 'No vouchers match that.' : 'No vouchers sold yet.'}</p>
+      ) : (
+        <ul class="border-t border-ink">
+          {list.map((v) => (
+            <li class="border-b border-ink/10">
+              <a href={`/hq/vouchers?code=${v.code}`} class="grid gap-1 py-4 no-underline hover:no-underline sm:grid-cols-12 sm:items-baseline sm:gap-6">
+                <span class="font-mono font-bold tracking-[0.08em] text-accent sm:col-span-3">{v.code}</span>
+                <span class="sm:col-span-4">{v.recipient_name}<span class="block text-sm text-ink-70">from {v.buyer_name}</span></span>
+                <span class="font-display font-bold tabular-nums sm:col-span-2">{euros(v.balance_cents)}<span class="text-sm font-normal text-ink-70"> of {euros(v.amount_cents)}</span></span>
+                <span class="meta text-ink-45 sm:col-span-3 sm:text-right">{stateOf(v)} · {fmt(v.created_at)}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )}
+</HqLayout>

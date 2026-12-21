@@ -4,6 +4,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import Hero from '../components/hero/Hero.astro';
 import Section from '../components/ui/Section.astro';
 import Card from '../components/ui/Card.astro';
+import GiftVoucherBand from '../components/gift-vouchers/GiftVoucherBand.astro';
 import InstructorCard from '../components/instructors/InstructorCard.astro';
 import PostCard from '../components/journal/PostCard.astro';
 import { formatDate, readingTime } from '../lib/utils';
@@ -126,6 +127,8 @@ const jsonLd = [
     image={heroImage}
     imageAlt="Where snow meets soul, Peak Snowsports brand film."
   />
+
+  <GiftVoucherBand />
 
   <Section kicker="Three resorts" title="One school. Three resorts in the Portes du Soleil.">
     <div class="grid gap-6 md:grid-cols-3">

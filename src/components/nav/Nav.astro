@@ -10,6 +10,8 @@ const primary = [
 ];
 
 const secondary = [
+  // Seasonal: gift vouchers sit up here while they are a Christmas present.
+  { href: '/gift-vouchers', label: 'Gifts' },
   { href: '/book', label: 'Book' },
   { href: '/book', label: 'Account' },
   { href: '/contact', label: 'Contact' },
@@ -35,7 +37,7 @@ const secondary = [
 
     <div class="hidden items-center gap-4 md:flex">
       {secondary.map((item) => (
-        <a href={item.href} class="meta -mx-1 rounded px-1 no-underline transition-colors hover:bg-yellow hover:text-snow">{item.label}</a>
+        <a href={item.href} class="meta -mx-1 whitespace-nowrap rounded px-1 no-underline transition-colors hover:bg-yellow hover:text-snow">{item.label}</a>
       ))}
       <span class="meta text-olive/60">EN / FR</span>
     </div>

@@ -305,6 +305,21 @@ Never prerender them or let a CDN cache them; a cached copy serves a dead token.
 - Marketing site that drives traffic to those pages.
 - Visual continuity wrapping the embed.
 
+### The one exception: gift vouchers (`/gift-vouchers`)
+SkiOperator has no gift card product, so the site sells vouchers itself, through
+Stripe Checkout (December 2026, by David's decision). Code in
+`src/lib/gift-vouchers/`; amounts, expiry and terms live in `config.ts` only.
+- Checkout: `/api/gift-vouchers/checkout` → Stripe → `/gift-vouchers/thank-you`
+  and `/api/gift-vouchers/webhook`, which both call `fulfilSession()`. It is
+  idempotent on the session id; keep it that way.
+- Ledger: Supabase `gift_vouchers` + `gift_voucher_redemptions` (migration 0020),
+  written with the service-role key from `store.ts` only.
+- Redemption is manual: staff record it at `/hq/vouchers`, then add the same
+  amount to the SkiOperator booking as an offline payment. Customers cannot
+  enter a code in the SkiOperator checkout.
+- Env: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`
+  (see `.env.example`). Test vouchers (`livemode = false`) cannot be redeemed.
+
 ---
 
 ## 8. CMS schemas (Sanity)
