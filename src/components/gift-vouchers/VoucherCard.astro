@@ -1,0 +1,57 @@
+---
+/**
+ * The gift voucher as an object: an ink card, the one dark surface the
+ * Winter Collection allows. Used on /gift-vouchers (as a preview, no code),
+ * on the thank-you page and on the printable voucher. The email version in
+ * src/lib/gift-vouchers/emails.ts mirrors it with inline styles.
+ *
+ * The 1.6:1 ratio is a minimum, not a crop: no overflow-hidden, so a long
+ * message makes the card taller rather than cutting the code off.
+ */
+import { VOUCHER_EXPIRY_LABEL } from '../../lib/gift-vouchers/config';
+
+interface Props {
+  amount: string;
+  recipient?: string;
+  from?: string;
+  message?: string | null;
+  code?: string;
+  /** Print keeps the ink fill: browsers drop backgrounds unless told not to. */
+  class?: string;
+}
+
+const { amount, recipient, from, message, code, class: className = '' } = Astro.props;
+---
+
+<div
+  class={`voucher-card relative flex aspect-[1.6/1] w-full flex-col rounded-sm bg-ink p-6 text-paper sm:p-8 ${className}`}
+  style="print-color-adjust: exact; -webkit-print-color-adjust: exact;"
+>
+  <svg
+    class="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 w-full text-paper"
+    viewBox="0 0 400 120"
+    preserveAspectRatio="none"
+    aria-hidden="true"
+  >
+    <path d="M0 120 L0 88 L52 62 L104 80 L168 66 L224 76 L276 18 L336 68 L376 56 L400 72 L400 120 Z" fill="currentColor" opacity="0.06" />
+    <path d="M0 120 L0 104 L64 88 L132 100 L192 86 L248 102 L312 70 L360 98 L400 86 L400 120 Z" fill="currentColor" opacity="0.08" />
+  </svg>
+
+  <p class="meta relative text-[10px] tracking-[0.2em] text-ink-45 sm:text-xs">Peak Snowsports · Gift voucher</p>
+
+  <p class="relative mt-auto font-display text-6xl font-semibold leading-none tracking-tight sm:text-7xl">{amount}</p>
+  {recipient && <p class="relative mt-3 font-display text-lg font-semibold sm:text-xl">For {recipient}</p>}
+  {message && (
+    <p data-gv-message class="relative mt-2 max-w-md whitespace-pre-line text-sm leading-snug text-paper/85 sm:text-base">{`“${message}”`}</p>
+  )}
+  {message && from && <p data-gv-from class="meta relative mt-1 text-[10px] text-ink-45">From {from}</p>}
+
+  <div class="relative mt-4 flex flex-wrap items-end justify-between gap-3">
+    {code ? (
+      <p class="rounded-sm bg-paper px-3 py-1.5 font-mono text-base font-bold tracking-[0.18em] text-ink sm:text-lg">{code}</p>
+    ) : (
+      <p class="meta text-[10px] text-paper/70 sm:text-xs">Unique code emailed instantly</p>
+    )}
+    <p class="meta text-[10px] text-ink-45 sm:text-xs">Valid until {VOUCHER_EXPIRY_LABEL}</p>
+  </div>
+</div>

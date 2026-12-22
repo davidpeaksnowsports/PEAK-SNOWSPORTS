@@ -1,0 +1,117 @@
+---
+/**
+ * The printable voucher: one A4 page, linked from the thank-you page and from
+ * every voucher email. "Save as PDF" in the print dialog makes the PDF.
+ *
+ * Keyed on the Stripe session id, like the thank-you page, and only ever
+ * shows a voucher whose session Stripe confirms as paid. No site chrome, not
+ * indexed, not cached.
+ */
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'no-store');
+Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+
+import '../../styles/global.css';
+import VoucherCard from '../../components/gift-vouchers/VoucherCard.astro';
+import { VOUCHER_TERMS, euros } from '../../lib/gift-vouchers/config';
+import { fulfilSession } from '../../lib/gift-vouchers/fulfil';
+import { isSessionId } from '../../lib/gift-vouchers/stripe';
+import { publicUrl } from '../../lib/public-origin';
+
+const sessionId = Astro.url.searchParams.get('session_id') ?? '';
+let voucher = null;
+if (isSessionId(sessionId)) {
+  try {
+    const result = await fulfilSession(
+      sessionId,
+      (id) => `${publicUrl('/gift-vouchers/print', Astro.request, Astro.url)}?session_id=${id}`,
+    );
+    if (result.state === 'ready') voucher = result.voucher;
+  } catch (e) {
+    console.error('[gift-vouchers] print lookup failed:', (e as Error).message);
+  }
+}
+if (!voucher) Astro.response.status = 404;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>{voucher ? `Peak gift voucher for ${voucher.recipient_name}` : 'Voucher not found'} · Peak Snowsports</title>
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400..800&family=Source+Sans+Pro:wght@400;600&display=swap"
+      rel="stylesheet"
+    />
+    <style is:global>
+      @page { size: A4 portrait; margin: 14mm; }
+      @media print {
+        .no-print { display: none !important; }
+        body { background: transparent !important; }
+      }
+    </style>
+  </head>
+  <body class="bg-paper-2 text-ink">
+    {voucher ? (
+      <main class="mx-auto max-w-[760px] bg-paper p-8 print:max-w-none print:p-0 sm:p-12">
+        <div class="no-print mb-10 flex flex-wrap items-center justify-between gap-4 border-b border-ink/10 pb-6">
+          <p class="text-base text-ink-70">Print on A4, or choose “Save as PDF” to keep a copy.</p>
+          <button
+            type="button"
+            onclick="window.print()"
+            class="inline-flex items-center rounded-sm bg-accent px-6 py-3 font-display text-sm font-semibold text-paper transition hover:bg-ink"
+          >
+            Print or save as PDF
+          </button>
+        </div>
+
+        <img src="/images/logos/peak-menu-logo.png" alt="Peak Snowsports" class="h-12 w-auto" />
+
+        <h1 class="mt-10 text-4xl leading-[0.95] tracking-tight sm:text-5xl">A gift for {voucher.recipient_name}.</h1>
+
+        <div class="mt-8">
+          <VoucherCard
+            amount={euros(voucher.amount_cents)}
+            recipient={voucher.recipient_name}
+            message={voucher.message}
+            from={voucher.buyer_name}
+            code={voucher.code}
+          />
+        </div>
+
+        <div class="mt-10 grid gap-8 sm:grid-cols-2">
+          <div>
+            <p class="meta text-ink-70">How to use it</p>
+            <ol class="mt-3 space-y-2 text-base leading-relaxed">
+              <li><span class="font-semibold text-accent">1.</span> Pick a lesson, group course or ski camp at peaksnowsports.com.</li>
+              <li><span class="font-semibold text-accent">2.</span> Email hello@peaksnowsports.com or WhatsApp us with your dates and the code.</li>
+              <li><span class="font-semibold text-accent">3.</span> We book you in and take the voucher off the price.</li>
+            </ol>
+          </div>
+          <div>
+            <p class="meta text-ink-70">Terms</p>
+            <ul class="mt-3 space-y-1 text-sm leading-snug text-ink-70">
+              {VOUCHER_TERMS.map((t) => <li>{t}</li>)}
+            </ul>
+          </div>
+        </div>
+
+        <p class="meta mt-10 border-t border-ink/10 pt-4 text-ink-70">
+          Peak Snowsports · Morzine · Avoriaz · Les Gets · Châtel · peaksnowsports.com · hello@peaksnowsports.com
+        </p>
+      </main>
+    ) : (
+      <main class="mx-auto max-w-xl p-12">
+        <h1 class="text-4xl leading-tight tracking-tight">We could not find that voucher.</h1>
+        <p class="mt-4 text-lg text-ink-70">
+          Use the link in your voucher email, or email <a class="text-accent underline" href="mailto:hello@peaksnowsports.com">hello@peaksnowsports.com</a> and we will send it again.
+        </p>
+      </main>
+    )}
+  </body>
+</html>

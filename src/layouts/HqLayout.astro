@@ -29,6 +29,7 @@ const isActive = (href: string) => path === href || path.startsWith(`${href}/`);
 const nav = [
   { label: 'Start here', href: '/hq/start' },
   ...HQ_SECTIONS.map((s) => ({ label: s.label, href: s.href })),
+  { label: 'Gift vouchers', href: '/hq/vouchers' },
   ...(user && isManager(user) ? [{ label: 'Team', href: '/hq/team' }] : []),
 ];
 ---

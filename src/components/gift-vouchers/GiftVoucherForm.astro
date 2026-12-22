@@ -1,0 +1,242 @@
+---
+/**
+ * The buy form on /gift-vouchers, with a live preview of the voucher beside it.
+ *
+ * Progressive enhancement, like the site's other forms: with JavaScript it
+ * posts JSON to /api/gift-vouchers/checkout and follows the Stripe URL it gets
+ * back; without, it posts the form and the endpoint answers with a 303 to
+ * Stripe, or back here with ?error=… which the script (or the noscript note)
+ * explains.
+ */
+import VoucherCard from './VoucherCard.astro';
+import { MESSAGE_MAX, VOUCHER_AMOUNTS } from '../../lib/gift-vouchers/config';
+
+const field = 'mt-2 w-full border-b border-ink/30 bg-transparent py-3 focus:border-accent focus:outline-none';
+const defaultAmount = 100;
+---
+
+<div class="grid items-start gap-12 lg:grid-cols-12 lg:gap-6">
+  <form id="gv-form" class="space-y-10 lg:col-span-7" action="/api/gift-vouchers/checkout" method="post" novalidate>
+    <fieldset>
+      <legend class="meta text-ink-70">1 · Amount</legend>
+      <div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {VOUCHER_AMOUNTS.map((a) => (
+          <label class="group relative cursor-pointer">
+            <input
+              type="radio"
+              name="amount"
+              value={a}
+              checked={a === defaultAmount}
+              class="peer sr-only"
+              required
+            />
+            <span class="flex h-24 items-center justify-center rounded-sm border border-ink/30 font-display text-3xl font-semibold tracking-tight transition peer-checked:border-accent peer-checked:bg-accent peer-checked:text-paper peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2 group-hover:border-ink">
+              €{a}
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+
+    <fieldset class="space-y-6">
+      <legend class="meta text-ink-70">2 · Who it's for</legend>
+      <label class="block">
+        <span class="meta text-ink-70">Their name, as it goes on the voucher *</span>
+        <input id="gv-recipient" type="text" name="recipient_name" required maxlength="120" autocomplete="off" class={field} />
+      </label>
+      <label class="block">
+        <span class="flex items-baseline justify-between gap-4">
+          <span class="meta text-ink-70">A message for the voucher</span>
+          <span id="gv-count" class="meta text-ink-45" aria-live="polite">0 / {MESSAGE_MAX}</span>
+        </span>
+        <textarea
+          id="gv-message"
+          name="message"
+          rows="3"
+          maxlength={MESSAGE_MAX}
+          placeholder="Happy Christmas. First run is on me."
+          class={field}
+        ></textarea>
+      </label>
+    </fieldset>
+
+    <fieldset class="space-y-4">
+      <legend class="meta text-ink-70">3 · How it gets to them</legend>
+      <label class="flex cursor-pointer gap-3 border-t border-ink/10 pt-4">
+        <input type="radio" name="deliver_to" value="buyer" checked class="mt-1.5 accent-accent" />
+        <span>
+          <span class="block font-display text-lg font-semibold">Send it to me</span>
+          <span class="block text-base text-ink-70">Print it at home, forward it, or write the code in a card.</span>
+        </span>
+      </label>
+      <label class="flex cursor-pointer gap-3 border-t border-ink/10 pt-4">
+        <input type="radio" name="deliver_to" value="recipient" class="mt-1.5 accent-accent" />
+        <span>
+          <span class="block font-display text-lg font-semibold">Email it to them now</span>
+          <span class="block text-base text-ink-70">It lands in their inbox in a minute or two. You get a copy.</span>
+        </span>
+      </label>
+      <label id="gv-recipient-email-wrap" class="block pl-7" hidden>
+        <span class="meta text-ink-70">Their email *</span>
+        <input id="gv-recipient-email" type="email" name="recipient_email" maxlength="200" autocomplete="off" class={field} />
+      </label>
+    </fieldset>
+
+    <fieldset class="space-y-6">
+      <legend class="meta text-ink-70">4 · Your details</legend>
+      <div class="grid gap-6 sm:grid-cols-2">
+        <label class="block">
+          <span class="meta text-ink-70">Your name *</span>
+          <input id="gv-buyer" type="text" name="buyer_name" required maxlength="120" autocomplete="name" class={field} />
+        </label>
+        <label class="block">
+          <span class="meta text-ink-70">Your email *</span>
+          <input type="email" name="buyer_email" required maxlength="200" autocomplete="email" class={field} />
+        </label>
+      </div>
+      <label class="flex cursor-pointer items-start gap-3">
+        <input type="checkbox" name="terms" required class="mt-1.5 accent-accent" />
+        <span class="text-base text-ink-70">
+          I accept the <a href="#terms" class="text-accent underline underline-offset-4">voucher terms</a>: valid on lessons,
+          courses and camps subject to availability, no cash value, non-refundable.
+        </span>
+      </label>
+    </fieldset>
+
+    <!-- Honeypot: hidden from people, tempting to bots. -->
+    <input type="text" name="company" tabindex="-1" autocomplete="off" class="absolute left-[-9999px] h-0 w-0 opacity-0" aria-hidden="true" />
+
+    <div class="space-y-4">
+      <button
+        id="gv-submit"
+        type="submit"
+        data-analytics-event="Gift Voucher Checkout"
+        class="inline-flex items-center rounded-sm bg-accent px-8 py-4 font-display text-base font-semibold text-paper no-underline transition hover:bg-ink disabled:opacity-60"
+      >
+        Pay €{defaultAmount} securely →
+      </button>
+      <p class="meta text-ink-70">Card, Apple Pay or Google Pay, through Stripe. The voucher is emailed the moment payment goes through.</p>
+      <p id="gv-status" class="hidden border-l-2 border-accent pl-4 text-base leading-relaxed text-ink" role="alert"></p>
+      <noscript>
+        <p class="meta text-ink-70">If the page comes back with a problem, check every starred field is filled in and the terms box is ticked.</p>
+      </noscript>
+    </div>
+  </form>
+
+  <aside class="lg:sticky lg:top-28 lg:col-span-5" aria-label="Voucher preview">
+    <p class="meta mb-4 text-ink-70">Preview</p>
+    <div id="gv-preview">
+      <VoucherCard amount={`€${defaultAmount}`} recipient="Someone lucky" />
+    </div>
+    <p class="mt-4 text-sm text-ink-70">Your voucher arrives with its own code, ready to print on A4 or forward.</p>
+  </aside>
+</div>
+
+<script is:inline>
+  (() => {
+    const form = document.getElementById('gv-form');
+    if (!form) return;
+    const submit = document.getElementById('gv-submit');
+    const status = document.getElementById('gv-status');
+    const recipient = document.getElementById('gv-recipient');
+    const message = document.getElementById('gv-message');
+    const count = document.getElementById('gv-count');
+    const emailWrap = document.getElementById('gv-recipient-email-wrap');
+    const emailInput = document.getElementById('gv-recipient-email');
+    const preview = document.getElementById('gv-preview');
+    const max = Number(message.getAttribute('maxlength'));
+
+    const ERRORS = {
+      amount: 'Pick a voucher amount.',
+      buyer: 'Add your name and a valid email, so we can send you the voucher.',
+      recipient: "Add the name of the person you're buying for.",
+      recipient_email: "Add the recipient's email, or choose to have the voucher sent to you.",
+      terms: 'Please accept the voucher terms.',
+      unavailable: 'Online voucher sales are not switched on yet. Email <a class="underline" href="mailto:hello@peaksnowsports.com?subject=Gift%20voucher">hello@peaksnowsports.com</a> and we will sort one for you today.',
+      stripe: 'We could not reach our payment provider. Please try again, or email <a class="underline" href="mailto:hello@peaksnowsports.com?subject=Gift%20voucher">hello@peaksnowsports.com</a>.',
+    };
+
+    const amount = () => (form.querySelector('input[name="amount"]:checked') || {}).value || '100';
+    const deliverTo = () => (form.querySelector('input[name="deliver_to"]:checked') || {}).value || 'buyer';
+
+    function show(html) {
+      status.innerHTML = html;
+      status.classList.remove('hidden');
+      status.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+
+    function render() {
+      submit.textContent = 'Pay €' + amount() + ' securely →';
+      count.textContent = message.value.length + ' / ' + max;
+      const showEmail = deliverTo() === 'recipient';
+      emailWrap.hidden = !showEmail;
+      emailInput.required = showEmail;
+
+      const card = preview.querySelector('.voucher-card');
+      if (!card) return;
+      const amountEl = card.querySelector('p.font-display.text-6xl');
+      if (amountEl) amountEl.textContent = '€' + amount();
+      const nameEl = card.querySelector('p.font-display.text-lg');
+      if (nameEl) nameEl.textContent = 'For ' + (recipient.value.trim() || 'Someone lucky');
+      let msgEl = card.querySelector('[data-gv-message]');
+      if (!msgEl) {
+        msgEl = document.createElement('p');
+        msgEl.setAttribute('data-gv-message', '');
+        msgEl.className = 'relative mt-2 max-w-md whitespace-pre-line text-sm leading-snug text-paper/85 sm:text-base';
+        nameEl && nameEl.after(msgEl);
+      }
+      const text = message.value.trim();
+      msgEl.textContent = text ? '“' + text + '”' : '';
+      msgEl.hidden = !text;
+    }
+
+    // Arriving from Stripe's back button keeps the amount; a no-JS error comes back as ?error=.
+    const params = new URLSearchParams(location.search);
+    const preset = form.querySelector('input[name="amount"][value="' + params.get('amount') + '"]');
+    if (preset) preset.checked = true;
+    if (params.get('error') && ERRORS[params.get('error')]) show(ERRORS[params.get('error')]);
+
+    form.addEventListener('input', render);
+    form.addEventListener('change', render);
+    render();
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      status.classList.add('hidden');
+      if (!form.checkValidity()) {
+        // Controls only: a <fieldset> holding an invalid control also matches :invalid.
+        const bad = form.querySelector('input:invalid, textarea:invalid');
+        const name = bad && bad.name;
+        const key = name === 'terms' ? 'terms'
+          : name === 'recipient_name' ? 'recipient'
+          : name === 'recipient_email' ? 'recipient_email'
+          : name === 'amount' ? 'amount' : 'buyer';
+        show(ERRORS[key]);
+        bad && bad.focus();
+        return;
+      }
+
+      const data = Object.fromEntries(new FormData(form).entries());
+      data.terms = form.elements.terms.checked;
+      submit.disabled = true;
+      submit.textContent = 'Taking you to secure checkout…';
+      try {
+        const resp = await fetch(form.action, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify(data),
+        });
+        const json = await resp.json().catch(() => ({}));
+        if (resp.ok && json.url) {
+          window.location.assign(json.url);
+          return;
+        }
+        show(ERRORS[json.field] || json.error || ERRORS.stripe);
+      } catch {
+        show(ERRORS.stripe);
+      }
+      submit.disabled = false;
+      render();
+    });
+  })();
+</script>

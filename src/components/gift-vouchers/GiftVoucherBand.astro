@@ -1,0 +1,72 @@
+---
+/**
+ * The gift voucher band for the homepage. Christmas copy until
+ * CHRISTMAS_UNTIL, then a plain "give a lesson" version, so nobody has to
+ * remember to take it down in January. The page is prerendered, so the
+ * inline script makes the same switch if the date passes between deploys.
+ */
+import Section from '../ui/Section.astro';
+import VoucherCard from './VoucherCard.astro';
+import { VOUCHER_EXPIRY_LABEL } from '../../lib/gift-vouchers/config';
+
+/** Last day of the Christmas copy, Europe/Paris. */
+const CHRISTMAS_UNTIL = '2026-12-31';
+const christmas = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' }) <= CHRISTMAS_UNTIL;
+
+const copy = {
+  christmas: {
+    kicker: 'Christmas',
+    title: 'Give them a lesson. Not another jumper.',
+    body: `Peak gift vouchers from €50. Paid online, emailed in a minute, printable at home. Good on any lesson, group course or ski camp until ${VOUCHER_EXPIRY_LABEL}. Still works on Christmas Eve.`,
+  },
+  evergreen: {
+    kicker: 'Gift vouchers',
+    title: 'Give someone a lesson.',
+    body: `Peak gift vouchers from €50, emailed in a minute and good on any lesson, group course or ski camp until ${VOUCHER_EXPIRY_LABEL}.`,
+  },
+};
+const c = christmas ? copy.christmas : copy.evergreen;
+---
+
+<Section id="gift-vouchers" kicker={c.kicker} title={c.title}>
+  <div class="grid items-center gap-10 lg:grid-cols-12 lg:gap-6">
+    <div class="lg:col-span-6">
+      <p data-gv-body class="max-w-xl text-lg leading-relaxed text-ink-70 md:text-xl">{c.body}</p>
+      <div class="mt-8 flex flex-wrap gap-3">
+        <a
+          href="/gift-vouchers#buy"
+          data-analytics-event="Gift Voucher Band"
+          class="inline-flex items-center rounded-sm bg-accent px-8 py-4 font-display text-sm font-semibold text-paper no-underline transition hover:bg-ink"
+        >
+          Buy a gift voucher →
+        </a>
+        <a
+          href="/gift-vouchers#how"
+          class="inline-flex items-center rounded-sm border border-ink/30 px-8 py-4 font-display text-sm font-semibold text-ink no-underline transition hover:border-ink"
+        >
+          How it works
+        </a>
+      </div>
+    </div>
+    <div class="lg:col-span-5 lg:col-start-8">
+      <VoucherCard amount="€100" recipient="Someone lucky" />
+    </div>
+  </div>
+</Section>
+
+{christmas && (
+  <script is:inline define:vars={{ until: CHRISTMAS_UNTIL, evergreen: copy.evergreen }}>
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
+    if (today > until) {
+      const band = document.getElementById('gift-vouchers');
+      if (band) {
+        const kicker = band.querySelector('header .meta');
+        const title = band.querySelector('header h2');
+        const body = band.querySelector('[data-gv-body]');
+        if (kicker) kicker.textContent = evergreen.kicker;
+        if (title) title.textContent = evergreen.title;
+        if (body) body.textContent = evergreen.body;
+      }
+    }
+  </script>
+)}

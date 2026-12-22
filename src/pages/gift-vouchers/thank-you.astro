@@ -1,0 +1,110 @@
+---
+/**
+ * Where Stripe sends the buyer after paying. Shows the voucher straight away.
+ *
+ * This page also fulfils the order (idempotently, see fulfil.ts), so the
+ * code is on screen and the emails go out even if the webhook is late. It is
+ * keyed on Stripe's session id, which Stripe puts in the URL and which is
+ * long enough that nobody guesses one.
+ */
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'no-store');
+
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import Section from '../../components/ui/Section.astro';
+import VoucherCard from '../../components/gift-vouchers/VoucherCard.astro';
+import { euros } from '../../lib/gift-vouchers/config';
+import { fulfilSession, type FulfilResult } from '../../lib/gift-vouchers/fulfil';
+import { isSessionId } from '../../lib/gift-vouchers/stripe';
+import { publicUrl } from '../../lib/public-origin';
+
+const sessionId = Astro.url.searchParams.get('session_id') ?? '';
+const printUrl = (id: string) => `${publicUrl('/gift-vouchers/print', Astro.request, Astro.url)}?session_id=${id}`;
+
+let result: FulfilResult | { state: 'error' } = { state: 'invalid' };
+if (isSessionId(sessionId)) {
+  try {
+    result = await fulfilSession(sessionId, printUrl);
+  } catch (e) {
+    console.error('[gift-vouchers] thank-you fulfilment failed:', (e as Error).message);
+    result = { state: 'error' };
+  }
+}
+
+const v = result.state === 'ready' ? result.voucher : null;
+const sentToRecipient = v?.deliver_to === 'recipient' && v.recipient_email;
+---
+
+<BaseLayout title="Your gift voucher · Peak Snowsports" noindex>
+  {v ? (
+    <section class="bg-snow px-6 pb-16 pt-16 md:px-10 md:pb-20 md:pt-20">
+      <div class="mx-auto grid max-w-screen-2xl items-start gap-12 lg:grid-cols-12 lg:gap-6">
+        <div class="lg:col-span-6">
+          <p><span class="meta-pill">{v.livemode ? 'Paid' : 'Test mode · no money moved'}</span></p>
+          <h1 class="mt-6 text-5xl leading-[0.95] tracking-tight md:text-7xl">Done. It's on its way.</h1>
+          <div class="mt-8 max-w-xl space-y-4 text-lg leading-relaxed text-ink-70">
+            {sentToRecipient ? (
+              <p>
+                We have emailed {v.recipient_name}'s {euros(v.amount_cents)} voucher to <strong class="text-ink">{v.recipient_email}</strong>,
+                and a copy to you at <strong class="text-ink">{v.buyer_email}</strong>.
+              </p>
+            ) : (
+              <p>
+                We have emailed the voucher to <strong class="text-ink">{v.buyer_email}</strong>. Print it, forward it, or write
+                the code in a card.
+              </p>
+            )}
+            {v.email_error && (
+              <p class="border-l-2 border-accent pl-4 text-ink">
+                The email has not gone out yet, but your voucher is safe. The code is right here, the print button works now,
+                and we will send the email again.
+              </p>
+            )}
+            <p>Nothing in your inbox in five minutes? Check spam, then email <a class="text-accent underline underline-offset-4" href="mailto:hello@peaksnowsports.com">hello@peaksnowsports.com</a> with the code.</p>
+          </div>
+          <div class="mt-10 flex flex-wrap gap-3">
+            <a
+              href={printUrl(sessionId)}
+              target="_blank"
+              rel="noopener"
+              class="inline-flex items-center rounded-sm bg-accent px-8 py-4 font-display text-sm font-semibold text-paper no-underline transition hover:bg-ink"
+            >
+              Print the voucher →
+            </a>
+            <a
+              href="/lessons"
+              class="inline-flex items-center rounded-sm border border-ink/30 px-8 py-4 font-display text-sm font-semibold text-ink no-underline transition hover:border-ink"
+            >
+              See what it buys
+            </a>
+          </div>
+        </div>
+        <div class="lg:col-span-6">
+          <VoucherCard
+            amount={euros(v.amount_cents)}
+            recipient={v.recipient_name}
+            message={v.message}
+            from={v.buyer_name}
+            code={v.code}
+          />
+          <p class="meta mt-4 text-ink-70">Keep this code. It is what they quote when they book.</p>
+        </div>
+      </div>
+    </section>
+  ) : (
+    <Section rule={false} kicker="Gift vouchers" title={result.state === 'pending' ? 'Payment still going through.' : 'We could not find that order.'}>
+      <div class="max-w-2xl space-y-4 text-lg leading-relaxed text-ink-70">
+        {result.state === 'pending' ? (
+          <p>Your bank has not confirmed the payment yet. As soon as it does, we email the voucher. You do not need to do anything.</p>
+        ) : (
+          <p>
+            If you have just paid, refresh this page in a moment. If you were charged and no voucher arrives, email
+            <a class="text-accent underline underline-offset-4" href="mailto:hello@peaksnowsports.com?subject=Gift%20voucher">hello@peaksnowsports.com</a>
+            and we will sort it today.
+          </p>
+        )}
+        <p><a class="text-accent underline underline-offset-4" href="/gift-vouchers">Back to gift vouchers</a></p>
+      </div>
+    </Section>
+  )}
+</BaseLayout>

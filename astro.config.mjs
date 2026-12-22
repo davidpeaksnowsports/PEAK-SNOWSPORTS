@@ -62,6 +62,8 @@ export default defineConfig({
         !/\/hq(\/|$)/.test(new URL(page).pathname) &&
         // The ski camp portal. /ski-camps, the public page, never matches.
         !/^\/camps(\/|$)/.test(new URL(page).pathname) &&
+        // Gift voucher receipts are per-order and noindex; the sales page stays.
+        !/^\/gift-vouchers\/(thank-you|print)/.test(new URL(page).pathname) &&
         !page.includes('/_'),
       changefreq: 'weekly',
       priority: 0.7,
