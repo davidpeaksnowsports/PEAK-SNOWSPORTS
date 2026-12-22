@@ -16,9 +16,10 @@
  * Stripe posts application/json, which src/middleware.ts lets through: the
  * same-site check there applies to form content types only.
  */
+import { env } from '../../../lib/gift-vouchers/env';
 import type { APIRoute } from 'astro';
 import { fulfilSession } from '../../../lib/gift-vouchers/fulfil';
-import { isSessionId, verifyStripeSignature } from '../../../lib/gift-vouchers/stripe';
+import { StripeError, isSessionId, verifyStripeSignature } from '../../../lib/gift-vouchers/stripe';
 import { publicUrl } from '../../../lib/public-origin';
 
 export const prerender = false;
@@ -29,7 +30,7 @@ const reply = (status: number, text: string) =>
   new Response(text, { status, headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' } });
 
 export const POST: APIRoute = async ({ request, url }) => {
-  const secret = process.env.STRIPE_WEBHOOK_SECRET ?? '';
+  const secret = env('STRIPE_WEBHOOK_SECRET');
   if (!secret) {
     console.error('[gift-vouchers] STRIPE_WEBHOOK_SECRET is not set');
     return reply(503, 'Webhook not configured');
@@ -65,6 +66,9 @@ export const POST: APIRoute = async ({ request, url }) => {
     }
     return reply(200, result.state);
   } catch (e) {
+    // A session Stripe does not know will never become known: acknowledge it
+    // so Stripe stops retrying. Anything else is worth a retry.
+    if (e instanceof StripeError && e.status === 404) return reply(200, 'Unknown session');
     console.error('[gift-vouchers] webhook fulfilment failed:', (e as Error).message);
     return reply(500, 'Fulfilment failed');
   }

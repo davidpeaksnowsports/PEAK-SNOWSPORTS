@@ -12,6 +12,7 @@
  * inlined copies of the Winter Collection tokens in tailwind.config.ts.
  * Change them there first, then here.
  */
+import { env } from './env';
 import type { GiftVoucher } from './store';
 import {
   VOUCHER_EXPIRY_LABEL,
@@ -42,7 +43,7 @@ const oneLine = (s: string) => s.replace(/[\r\n]+/g, ' ').trim();
 const firstName = (s: string) => s.trim().split(/\s+/)[0] ?? s;
 
 export async function sendEmail(payload: Record<string, unknown>): Promise<string | null> {
-  const key = process.env.RESEND_API_KEY;
+  const key = env('RESEND_API_KEY');
   if (!key) return 'RESEND_API_KEY is not set';
   try {
     const resp = await fetch('https://api.resend.com/emails', {

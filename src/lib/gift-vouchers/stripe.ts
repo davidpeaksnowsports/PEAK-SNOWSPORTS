@@ -13,11 +13,12 @@
  *
  * The repo is public. Neither value is ever committed.
  */
+import { env } from './env';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 const API = 'https://api.stripe.com/v1';
 
-export const stripeKey = () => process.env.STRIPE_SECRET_KEY ?? '';
+export const stripeKey = () => env('STRIPE_SECRET_KEY');
 export const isStripeConfigured = () => Boolean(stripeKey());
 
 /** The subset of a Checkout Session the voucher flow reads. */

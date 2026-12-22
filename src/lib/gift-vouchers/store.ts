@@ -16,6 +16,7 @@
  * Env vars (server-only, Vercel Preview + Production):
  *   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
  */
+import { env } from './env';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 export interface GiftVoucher {
@@ -49,12 +50,12 @@ export type NewGiftVoucher = Omit<
 let admin: SupabaseClient | null = null;
 
 export function isLedgerConfigured(): boolean {
-  return Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+  return Boolean(env('SUPABASE_URL') && env('SUPABASE_SERVICE_ROLE_KEY'));
 }
 
 function ledger(): SupabaseClient {
   if (!admin) {
-    admin = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+    admin = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), {
       auth: { persistSession: false, autoRefreshToken: false },
     });
   }

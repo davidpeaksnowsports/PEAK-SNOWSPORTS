@@ -10,6 +10,7 @@
  *   fulfil(), which is idempotent on the session id) → Supabase `gift_vouchers`
  *   + emails via Resend → redeemed by staff at /hq/vouchers.
  */
+import { env } from './env';
 import { randomInt } from 'node:crypto';
 
 /** Amounts on sale, in whole euros. */
@@ -77,10 +78,10 @@ export const euros = (cents: number) =>
 
 /** Who gets the office notification, and who the emails come from. */
 export const officeInbox = () =>
-  (process.env.GIFT_VOUCHER_TO ?? 'hello@peaksnowsports.com')
+  (env('GIFT_VOUCHER_TO') || 'hello@peaksnowsports.com')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
 
 export const voucherSender = () =>
-  process.env.GIFT_VOUCHER_FROM ?? 'Peak Snowsports <hello@peaksnowsports.com>';
+  env('GIFT_VOUCHER_FROM') || 'Peak Snowsports <hello@peaksnowsports.com>';
